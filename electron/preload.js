@@ -1,5 +1,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
+if (window.location.protocol !== 'file:' && window.location.origin !== 'https://popsystem.com.br' && window.location.origin !== 'http://localhost:8080') { throw new Error('Origem não autorizada para a integração nativa do PopSystem.'); }
+
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // Device scanning and management

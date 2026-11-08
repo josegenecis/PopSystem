@@ -191,13 +191,9 @@ function createWindow() {
   if (isDev) {
     mainWindow.loadURL('http://localhost:8080/#/operator-login');
   } else {
-    const indexPath = path.join(__dirname, 'dist', 'index.html');
-    if (!fs.existsSync(indexPath)) {
-      dialog.showErrorBox('Erro ao iniciar', `Arquivo não encontrado:\n${indexPath}`);
-    } else {
-      mainWindow.loadFile(indexPath, { hash: '/operator-login' });
-    }
-  }
+  // The packaged legacy interface must never close current table accounts.
+  mainWindow.loadURL('https://popsystem.com.br/#/operator-login').catch(() => {});
+}
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.maximize();
@@ -218,15 +214,44 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-    console.error('Falha ao carregar UI:', { errorCode, errorDescription, validatedURL });
-    dialog.showErrorBox('Erro ao carregar interface', `${errorDescription}\n\nURL:\n${validatedURL}`);
+  if (errorCode === -3 || isDev) return;
+  console.error('Falha ao carregar UI:', {
+    errorCode,
+    errorDescription,
+    validatedURL
   });
+  dialog.showMessageBox(mainWindow, {
+    type: 'error',
+    title: 'Não foi possível abrir o PopSystem',
+    message: 'Confira a conexão com a internet e tente novamente.',
+    detail: 'O aplicativo não abriu a versão antiga para proteger os fechamentos de mesas.',
+    buttons: ['Tentar novamente', 'Agora não'],
+    defaultId: 0,
+    cancelId: 1
+  }).then(({
+    response
+  }) => {
+    if (response === 0 && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.loadURL('https://popsystem.com.br/#/operator-login').catch(() => {});
+    }
+  }).catch(() => {});
+});
+
+// Autenticações e páginas de terceiros devem usar o navegador padrão.
 
   // Autenticações e páginas de terceiros devem usar o navegador padrão.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+  try {
+    if (!isDev && new URL(url).origin !== 'https://popsystem.com.br') event.preventDefault();
+  } catch {
+    event.preventDefault();
+  }
+});
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
     let currentOrigin = '';
@@ -353,11 +378,7 @@ async function runAutoUpdateFlow() {
   autoUpdater.allowPrerelease = false;
   // O repositório foi renomeado. Não dependemos do redirecionamento legado,
   // pois alguns clientes/versões do updater não o seguem de forma confiável.
-  autoUpdater.setFeedURL({
-    provider: 'github',
-    owner: 'josegenecis',
-    repo: 'PopSystem',
-  });
+  autoUpdater.setFeedURL({ provider: 'generic', url: 'https://github.com/josegenecis/PopSystem/releases/download/desktop-channel/' });
   const updateLogPath = path.join(app.getPath('userData'), 'desktop-updater.log');
   const writeUpdateLog = (level, args) => {
     try {
@@ -375,7 +396,7 @@ async function runAutoUpdateFlow() {
     error: (...args) => { console.error('[auto-update]', ...args); writeUpdateLog('error', args); },
     debug: (...args) => { console.log('[auto-update]', ...args); writeUpdateLog('debug', args); },
   };
-  const showUi = !isAgentMode;
+  const showUi = false;
 
   return await new Promise((resolve) => {
     let decided = false;
@@ -439,23 +460,10 @@ async function runAutoUpdateFlow() {
       setStatus(`Baixando atualização... ${Math.round(percent)}%`);
       setProgress(20 + (percent * 0.8));
     };
-    const onUpdateDownloaded = (info) => {
-      setStatus('Instalando atualização...');
-      setProgress(100);
-      console.log('[auto-update] Atualização baixada', info?.version || '');
-      setTimeout(() => {
-        try {
-          // A atualização precisa conseguir reiniciar o processo mesmo quando o
-          // renderer informou um caixa aberto. Sem isto, o listener de `close`
-          // cancela o quitAndInstall e o operador continua usando o bundle antigo.
-          allowWindowClose = true;
-          autoUpdater.quitAndInstall(true, true);
-        } catch {
-          allowWindowClose = false;
-          done(true);
-        }
-      }, 500);
-    };
+    const onUpdateDownloaded = info => {
+  console.log('[auto-update] Atualização pronta para a próxima saída normal', info?.version || '');
+  done(true);
+};
     const onError = (e) => {
       console.error('Auto-update error:', e);
       writeUpdateLog('error', [e]);

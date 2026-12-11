@@ -183,7 +183,12 @@ export function buildEscposKitchenTicket(data = {}) {
     const name = item.product_name || item.name || 'Item'
     appendWrapped(output, `${quantity.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}x ${name}`, width)
     const variations = Array.isArray(item.variations) ? item.variations : []
-    for (const variation of variations) appendWrapped(output, variation, width, '  + ')
+    for (const variation of variations) {
+      const heading = /:\s*$/.test(String(variation));
+      output.push(`${ESC}\x45${heading ? '\x01' : '\x00'}`)
+      appendWrapped(output, variation, width, heading ? '  ' : '  + ')
+      output.push(`${ESC}\x45\x00`)
+    }
     if (item.notes || item.observations) appendWrapped(output, `OBS: ${item.notes || item.observations}`, width, '  ')
     output.push('-'.repeat(width) + '\n')
   }
@@ -287,7 +292,12 @@ export function buildEscposReceipt(data = {}) {
     if (unitPrice > 0) appendColumns(output, `R$ ${money(unitPrice)} x ${quantity}`, `R$ ${money(subtotal)}`, width)
     else appendColumns(output, '', `R$ ${money(subtotal)}`, width)
     const variations = Array.isArray(item.variations) ? item.variations : []
-    variations.forEach((variation) => appendWrapped(output, variation, width, '  '))
+    variations.forEach((variation) => {
+      const heading = /:\s*$/.test(String(variation));
+      output.push(`${ESC}\x45${heading ? '\x01' : '\x00'}`)
+      appendWrapped(output, variation, width, '  ')
+      output.push(`${ESC}\x45\x00`)
+    })
     if (item.notes || item.observations) {
       appendWrapped(output, `Obs: ${item.notes || item.observations}`, width, '  ')
     }

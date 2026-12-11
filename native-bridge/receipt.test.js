@@ -326,3 +326,15 @@ test('kitchen financial summary is opt-in, preserves zero totals and hides parti
   assert.match(partial, /TOTAL DO PEDIDO:/);
   assert.doesNotMatch(partial, /Pagamento:/);
 });
+
+
+for (const paper_width of ['58mm', '80mm']) {
+  for (const builder of [buildEscposReceipt, buildEscposKitchenTicket]) {
+    test(`complement headers use native bold without widening or bolding choices (${paper_width}, ${builder.name})`, () => {
+      const receipt = builder({receipt:{paper_width}, items:[{name:'Kit',quantity:1,price:43,subtotal:43,variations:['Tipo de acai:','3x Acai Premium','Cremes:','1x Pistache','Adicionais:','1x Granola']}],total:43});
+      for (const label of ['Tipo de acai:', 'Cremes:', 'Adicionais:']) assert.ok(receipt.includes('\x1bE\x01  '+label+'\n\x1bE\x00'));
+      assert.ok(receipt.includes('3x Acai Premium'));
+      assert.ok(receipt.includes('1x Granola'));
+    });
+  }
+}
